@@ -6,21 +6,25 @@ import { Testimonials } from "@/components/testimonials";
 import { Skills } from "@/components/skills";
 import { Experience } from "@/components/experience";
 import { Contact, Footer } from "@/components/contact";
+import { ScrollWorldLoader } from "@/components/world/scroll-world-loader";
 
 export default function Home() {
   return (
-    <div className="relative overflow-x-clip">
-      <Navbar />
-      <main id="main-content">
-        <Hero />
-        <About />
-        <Projects />
-        <Testimonials />
-        <Experience />
-        <Skills />
-        <Contact />
-      </main>
-      <Footer />
-    </div>
+    <>
+      <ScrollWorldLoader />
+      <div className="relative z-10 overflow-x-clip">
+        <Navbar />
+        <main id="main-content">
+          <Hero />
+          <About />
+          <Projects />
+          <Testimonials />
+          <Experience />
+          <Skills />
+          <Contact />
+        </main>
+        <Footer />
+      </div>
+    </>
   );
 }

@@ -167,6 +167,30 @@ body {
   background: var(--section-surface);
 }
 
+/* Systems-city scroll world (components/world). Only active once the first
+   WebGL frame is ready; without it the page renders exactly as before. */
+html {
+  background: var(--background);
+}
+
+.world-canvas {
+  transition: opacity 1100ms var(--ease-out);
+}
+
+html.has-world body {
+  background: transparent;
+}
+
+html.has-world .section-band {
+  background: color-mix(in srgb, var(--section-surface) 82%, transparent);
+}
+
+/* Experience is the densest reading block: a lighter scrim keeps the
+   bridge visible while the role history stays legible. */
+html.has-world #experience {
+  background: color-mix(in srgb, var(--background) 58%, transparent);
+}
+
 .surface-card {
   border: 1px solid var(--glass-border);
   background: var(--surface);
