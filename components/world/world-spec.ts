@@ -26,6 +26,12 @@ export interface WorldChannels {
   exposure: number;
 }
 
+/** A camera waypoint between two chapters (e.g. threading a window). */
+export interface ViaPoint {
+  position: Vec3;
+  target: Vec3;
+}
+
 export interface Chapter {
   id: string;
   beat: string;
@@ -33,6 +39,8 @@ export interface Chapter {
   camera: CameraPose;
   /** Phone / portrait composition of the same beat. */
   mobile: CameraPose;
+  /** Waypoints flown through on the way INTO this chapter. */
+  via?: { camera: ViaPoint[]; mobile?: ViaPoint[] };
   world: WorldChannels;
 }
 
@@ -57,10 +65,25 @@ export const CHAPTERS: Chapter[] = [
   },
   {
     id: "about",
-    beat: "The foundation: one full-stack core of data, service and interface layers.",
-    landmark: "stacked core tower on its plinth",
-    camera: { position: [-30, 13, 4], target: [12, 15, -34], fov: 42 },
-    mobile: { position: [-30, 18, 18], target: [10, 16, -34], fov: 56 },
+    beat: "Inside the full-stack core: through a lit window into the studio where Nobert is coding.",
+    landmark: "studio loft in the core tower's service layer",
+    camera: {
+      position: [9.4, 12.15, -31.7],
+      target: [8.0, 11.6, -35.0],
+      fov: 56,
+    },
+    mobile: {
+      position: [10.0, 12.4, -30.6],
+      target: [7.4, 11.4, -34.4],
+      fov: 66,
+    },
+    // Descend onto the tower and thread the front window, square to the glass.
+    via: {
+      camera: [
+        { position: [12, 14.2, -10], target: [12, 12.2, -40] },
+        { position: [12, 12.45, -24.2], target: [11, 12.0, -36] },
+      ],
+    },
     world: {
       wake: 0.2,
       fog: 0.0052,
@@ -77,6 +100,13 @@ export const CHAPTERS: Chapter[] = [
     landmark: "six project towers flanking the avenue",
     camera: { position: [0, 7, -58], target: [0, 32, -150], fov: 56 },
     mobile: { position: [0, 9, -44], target: [0, 34, -150], fov: 68 },
+    // Leave the studio through the back window, then drop onto the avenue.
+    via: {
+      camera: [
+        { position: [12.1, 12.4, -35.6], target: [12.3, 12.1, -60] },
+        { position: [12.3, 12.15, -44.5], target: [8, 10, -90] },
+      ],
+    },
     world: {
       wake: 0.3,
       fog: 0.0046,
@@ -156,6 +186,21 @@ export const CHAPTERS: Chapter[] = [
 /* Landmark layout shared by geometry and the dev-only camera collision check. */
 
 export const FOUNDATION = { x: 12, z: -34, plinth: 26 };
+
+/**
+ * Studio loft inside the foundation's service layer (13 m box, y 10–19,
+ * faces at z = -27.5 and -40.5). The camera enters through the front window
+ * and leaves through the back one, so both window centres sit on x = 12.
+ */
+export const STUDIO = {
+  min: [6.1, 10.3, -39.9] as Vec3,
+  max: [17.9, 14.4, -28.1] as Vec3,
+  window: { x: 12, y: 12.4, width: 3.4, height: 2.4 },
+  frontFace: -27.5,
+  backFace: -40.5,
+  /** Developer's chair: back to the room, facing the blue wall (-X). */
+  seat: [7.25, 10.3, -34.3] as Vec3,
+};
 
 export interface TowerSpec {
   /** Matches the homepage showcase order in components/projects.tsx. */

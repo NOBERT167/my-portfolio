@@ -185,6 +185,20 @@ html.has-world .section-band {
   background: color-mix(in srgb, var(--section-surface) 82%, transparent);
 }
 
+/* About looks into the studio: on wide screens the empty space under the
+   heading stays clear so the developer at his desk reads through it, while
+   the body copy on the right keeps the full band behind it (lg+). */
+@media (min-width: 1024px) {
+  html.has-world #about {
+    background: linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--section-surface) 38%, transparent) 0%,
+      color-mix(in srgb, var(--section-surface) 48%, transparent) 38%,
+      color-mix(in srgb, var(--section-surface) 86%, transparent) 56%
+    );
+  }
+}
+
 /* Experience is the densest reading block: a lighter scrim keeps the
    bridge visible while the role history stays legible. */
 html.has-world #experience {

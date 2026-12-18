@@ -5,6 +5,7 @@
  */
 import * as THREE from "three";
 import type { ScrollConductor } from "./scroll-conductor";
+import { createStudio } from "./studio";
 import {
   BEACON,
   BRIDGE,
@@ -190,6 +191,11 @@ export function createSystemsCity(options: CityOptions) {
     uTime: { value: 0 },
     uGlass: { value: colors.glass },
     uAccent: { value: colors.accent },
+    // Studio windows: boxes the building shader cuts out of the core tower.
+    uCutMin0: { value: new THREE.Vector3(1e5, 1e5, 1e5) },
+    uCutMax0: { value: new THREE.Vector3(1e5, 1e5, 1e5) },
+    uCutMin1: { value: new THREE.Vector3(1e5, 1e5, 1e5) },
+    uCutMax1: { value: new THREE.Vector3(1e5, 1e5, 1e5) },
   };
 
   /* Lights ---------------------------------------------------------- */
@@ -276,6 +282,10 @@ export function createSystemsCity(options: CityOptions) {
           uniform float uRadial;
           uniform vec3 uGlass;
           uniform vec3 uAccent;
+          uniform vec3 uCutMin0;
+          uniform vec3 uCutMax0;
+          uniform vec3 uCutMin1;
+          uniform vec3 uCutMax1;
           varying vec3 vCityPos;
           varying vec3 vCityNormal;
           varying vec3 vCityOrigin;
@@ -290,6 +300,8 @@ export function createSystemsCity(options: CityOptions) {
         .replace(
           "#include <color_fragment>",
           `#include <color_fragment>
+          if (all(greaterThan(vCityPos, uCutMin0)) && all(lessThan(vCityPos, uCutMax0))) discard;
+          if (all(greaterThan(vCityPos, uCutMin1)) && all(lessThan(vCityPos, uCutMax1))) discard;
           vec3 cityN = normalize(vCityNormal);
           float cityVertical = 1.0 - step(0.6, abs(cityN.y));
           vec2 cityT = normalize(vec2(-cityN.z, cityN.x) + vec2(1e-4));
@@ -545,6 +557,8 @@ export function createSystemsCity(options: CityOptions) {
     position: new THREE.CatmullRomCurve3([]),
     target: new THREE.CatmullRomCurve3([]),
     fovs: [] as number[],
+    /** Curve point index of each chapter pose (waypoints sit in between). */
+    knots: [] as number[],
     portrait: false,
   };
 
@@ -554,20 +568,36 @@ export function createSystemsCity(options: CityOptions) {
   }
 
   function buildRoute(portrait: boolean) {
-    const poses = CHAPTERS.map((_, index) => poseFor(index, portrait));
+    const positions: THREE.Vector3[] = [];
+    const targets: THREE.Vector3[] = [];
+    route.knots = [];
+    CHAPTERS.forEach((chapter, index) => {
+      const vias =
+        (portrait ? chapter.via?.mobile : null) ?? chapter.via?.camera ?? [];
+      if (index > 0) {
+        for (const via of vias) {
+          positions.push(new THREE.Vector3(...via.position));
+          targets.push(new THREE.Vector3(...via.target));
+        }
+      }
+      const pose = poseFor(index, portrait);
+      route.knots.push(positions.length);
+      positions.push(new THREE.Vector3(...pose.position));
+      targets.push(new THREE.Vector3(...pose.target));
+    });
     route.position = new THREE.CatmullRomCurve3(
-      poses.map((p) => new THREE.Vector3(...p.position)),
+      positions,
       false,
       "centripetal",
       0.5,
     );
     route.target = new THREE.CatmullRomCurve3(
-      poses.map((p) => new THREE.Vector3(...p.target)),
+      targets,
       false,
       "centripetal",
       0.5,
     );
-    route.fovs = poses.map((p) => p.fov);
+    route.fovs = CHAPTERS.map((_, index) => poseFor(index, portrait).fov);
     route.portrait = portrait;
   }
 
@@ -652,6 +682,20 @@ export function createSystemsCity(options: CityOptions) {
     foundation.add(crown);
     world.add(foundation);
   }
+
+  /* Studio: the room inside the core tower (about) ------------------ */
+
+  const studio = createStudio(
+    track,
+    renderer.capabilities.getMaxAnisotropy(),
+    glow,
+  );
+  world.add(studio.group);
+  studio.lights.forEach((light) => world.add(light));
+  shared.uCutMin0.value.copy(studio.apertures[0].min);
+  shared.uCutMax0.value.copy(studio.apertures[0].max);
+  shared.uCutMin1.value.copy(studio.apertures[1].min);
+  shared.uCutMax1.value.copy(studio.apertures[1].max);
 
   /* Landmark: project district -------------------------------------- */
 
@@ -1237,13 +1281,17 @@ export function createSystemsCity(options: CityOptions) {
 
   if (process.env.NODE_ENV !== "production") {
     const boxes: [string, THREE.Box3][] = [
-      [
+      ...[
+        [8.4, 0, 9.4],
+        [6.9, 10, 19.4],
+        [5.4, 19.8, 27.7],
+      ].map(([half, y0, y1]): [string, THREE.Box3] => [
         "foundation",
         new THREE.Box3(
-          new THREE.Vector3(FOUNDATION.x - 9, 0, FOUNDATION.z - 9),
-          new THREE.Vector3(FOUNDATION.x + 9, 30, FOUNDATION.z + 9),
+          new THREE.Vector3(FOUNDATION.x - half, y0, FOUNDATION.z - half),
+          new THREE.Vector3(FOUNDATION.x + half, y1, FOUNDATION.z + half),
         ),
-      ],
+      ]),
       ...TOWERS.map((t): [string, THREE.Box3] => [
         t.project,
         new THREE.Box3(
@@ -1281,6 +1329,8 @@ export function createSystemsCity(options: CityOptions) {
       buildRoute(portrait);
       for (let i = 0; i <= 800; i += 1) {
         const p = route.position.getPoint(i / 800);
+        // The route is meant to thread the studio's windows.
+        if (studio.passage.some((box) => box.containsPoint(p))) continue;
         const hit = boxes.find(([, box]) => box.containsPoint(p));
         if (hit) {
           console.warn(
@@ -1365,7 +1415,8 @@ export function createSystemsCity(options: CityOptions) {
     const local = clamp(progress - index, 0, 1);
     // Ease inside each segment so the camera settles while a chapter is read.
     const eased = lerp(local, smoothstep(0, 1, local), 0.6);
-    const u = (index + eased) / last;
+    const knot = lerp(route.knots[index], route.knots[index + 1], eased);
+    const u = knot / route.knots[last];
 
     route.position.getPoint(u, cameraPosition);
     route.target.getPoint(u, cameraTarget);
@@ -1378,14 +1429,16 @@ export function createSystemsCity(options: CityOptions) {
     });
 
     // Restrained pointer parallax on fine pointers only.
+    // Near and inside the studio the windows are tight: calm the parallax.
+    const roomy = 1 - studio.proximity(cameraPosition) * 0.88;
     pointer.sx = damp(pointer.sx, allowParallax() ? pointer.x : 0, 3, dt);
     pointer.sy = damp(pointer.sy, allowParallax() ? pointer.y : 0, 3, dt);
     right.subVectors(cameraTarget, cameraPosition).cross(up).normalize();
     camera.position
       .copy(cameraPosition)
-      .addScaledVector(right, pointer.sx * 1.6)
-      .addScaledVector(up, pointer.sy * 0.8);
-    cameraTarget.addScaledVector(right, pointer.sx * 0.6);
+      .addScaledVector(right, pointer.sx * 1.6 * roomy)
+      .addScaledVector(up, pointer.sy * 0.8 * roomy);
+    cameraTarget.addScaledVector(right, pointer.sx * 0.6 * roomy);
     camera.lookAt(cameraTarget);
     camera.updateProjectionMatrix();
 
@@ -1432,6 +1485,7 @@ export function createSystemsCity(options: CityOptions) {
       tower.roof.scale.setScalar(10 + tower.value * 8);
     });
 
+    studio.update(time, dt, camera.position, reduce);
     moteUniforms.uCam.value.copy(camera.position);
     sky.position.copy(camera.position);
     stars.position.copy(camera.position);
